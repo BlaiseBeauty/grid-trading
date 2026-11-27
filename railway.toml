@@ -1,6 +1,9 @@
 [build]
 builder = "NIXPACKS"
-buildCommand = "npm install && cd frontend && npm install && npm run build && cd .."
+# NODE_ENV=production is set on Railway, which makes a plain `npm install` skip devDependencies;
+# vite (a devDependency) is needed to build the frontend, so a fresh build failed with
+# "vite: not found" (2026-11-27). --include=dev installs it for the build only.
+buildCommand = "npm install && cd frontend && npm install --include=dev && npm run build && cd .."
 
 [deploy]
 startCommand = "npm start"
