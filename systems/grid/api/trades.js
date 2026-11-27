@@ -2,7 +2,7 @@ const tradesDb = require('../../../db/queries/trades');
 const { queryAll, queryOne } = require('../../../db/connection');
 const costsDb = require('../../../db/queries/costs');
 const Anthropic = require('@anthropic-ai/sdk');
-const { MODELS, calculateCost } = require('../../../shared/models');
+const { MODELS, calculateCost, requestExtras } = require('../../../shared/models');
 // Lazy: the server must boot without an Anthropic key while cycles are paused
 let _anthropic = null;
 const getAnthropic = () => (_anthropic ||= new Anthropic());
@@ -156,6 +156,7 @@ async function routes(fastify) {
       const response = await getAnthropic().messages.create({
         model: MODELS.grid_explainer,
         max_tokens: 2048,
+        ...requestExtras(MODELS.grid_explainer), // {} today; thinking off if set to a 5.5 model
         system: `You are GRID's trade narrator. Given the full context of an autonomous trade decision, write a 200-300 word explanation structured as:
 
 1. REGIME — what regime was active, at what confidence, transition outlook
@@ -168,7 +169,10 @@ Write in clear direct prose. No bullet points. Reference specific signal types, 
         messages: [{ role: 'user', content: JSON.stringify(promptData) }],
       });
 
-      const explanation = response.content[0]?.text || '';
+      // The text block, not content[0] (newer models can put a thinking block first); an
+      // answer with no text is an error, never an empty "explanation".
+      const explanation = (response.content || []).find((b) => b.type === 'text')?.text || '';
+      if (!explanation) throw new Error(`no text in answer (stop_reason ${response.stop_reason})`);
       const inputTokens = response.usage?.input_tokens || 0;
       const outputTokens = response.usage?.output_tokens || 0;
       const costUsd = calculateCost(MODELS.grid_explainer, inputTokens, outputTokens);
