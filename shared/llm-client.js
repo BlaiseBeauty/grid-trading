@@ -16,6 +16,7 @@
  */
 
 const aiCosts = require('./ai-costs');
+const models = require('./models');
 
 const MAX_ATTEMPTS = 3;
 const DEFAULT_TIMEOUT_MS = parseInt(process.env.LLM_TIMEOUT_MS || '120000', 10);
@@ -249,6 +250,7 @@ async function callClaude(o) {
             max_tokens: outTokens,
             system: o.system,
             messages: [{ role: 'user', content: userText }],
+            ...models.requestExtras(o.model), // {} for every model used today
           },
           { timeout: o.timeoutMs || DEFAULT_TIMEOUT_MS, maxRetries: 0 }
         );

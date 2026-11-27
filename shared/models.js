@@ -38,6 +38,10 @@ const MODELS = {
 // Matched by longest id prefix, so dated ids ('claude-haiku-4-5-20251001') resolve.
 // VERIFY BEFORE RELYING ON THESE NUMBERS.
 const PRICING_TABLE = {
+  // Claude 5.5 family (prices from Anthropic's list, 2026-11; Haiku 5.5 = prompts up to 100K tokens)
+  'claude-opus-5-5':   { input: 4.00,  output: 20.00 },
+  'claude-sonnet-5-5': { input: 2.00,  output: 10.00 },
+  'claude-haiku-5-5':  { input: 0.10,  output: 0.50 },
   'claude-opus-4-6':   { input: 15.00, output: 75.00 },
   'claude-opus-4-5':   { input: 5.00,  output: 25.00 },
   'claude-opus-4':     { input: 15.00, output: 75.00 },
@@ -74,4 +78,23 @@ function calculateCost(model, inputTokens, outputTokens) {
   return (inTok * p.input + outTok * p.output) / 1_000_000;
 }
 
-module.exports = { MODELS, PRICING_TABLE, UNKNOWN_MODEL_PRICE, getPricing, calculateCost };
+// ── CLAUDE 5.5 REQUEST EXTRAS ────────────────────────────────────────────────
+// The defaults above are NOT switched to 5.5 on purpose: these models decide trades
+// (regime classifier, synthesizer, risk manager), so a model change is a behaviour
+// change and should be trialled per agent in paper mode first — set MODEL_<KEY> on
+// Railway (e.g. MODEL_GRID_EXPLAINER=claude-haiku-5-5) and compare. shared/llm-client.js
+// already works with 5.5 ids through requestExtras():
+//   Haiku 5.5 / Sonnet 5.5 think by default and thinking tokens count against max_tokens,
+//   which the per-tier max_output clamp would silently eat (tested: Haiku 5.5 with a
+//   small max_tokens returned only a thinking block). Haiku accepts thinking "disabled";
+//   Sonnet 5.5 rejects it with a 400 and needs "between_tools" instead.
+//   Opus 5.5 can NOT turn thinking off (always adaptive), so it is deliberately not
+//   handled: an Opus 5.5 agent needs its tier's max_output raised first.
+function requestExtras(model) {
+  const id = String(model || '');
+  if (/^claude-haiku-5/.test(id)) return { thinking: { type: 'disabled' } };
+  if (/^claude-sonnet-5-5/.test(id)) return { thinking: { type: 'between_tools' } };
+  return {};
+}
+
+module.exports = { MODELS, PRICING_TABLE, UNKNOWN_MODEL_PRICE, getPricing, calculateCost, requestExtras };
